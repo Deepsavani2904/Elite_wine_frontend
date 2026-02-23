@@ -1,0 +1,167 @@
+import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
+import axios from "axios";
+import {
+  getGuestCartId,
+  createGuestCartId,
+  getUserCartId,
+} from "../../utils/cartIdManager";
+import { showError, showSuccess } from "../../utils/toastHandler";
+import api from "../../api/axiosInterceptor";
+
+const getActiveCartId = () => {
+  const userCartId = getUserCartId();
+  if (userCartId) return userCartId;
+
+  let guestId = getGuestCartId();
+  if (!guestId) guestId = createGuestCartId();
+  return guestId;
+};
+
+const authHeader = () => {
+  const token = localStorage.getItem("token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+export const addToCartAPI = createAsyncThunk(
+  "cart/addToCart",
+  async ({ productId }, { dispatch, rejectWithValue }) => {
+    try {
+      const cartId = getActiveCartId();
+
+      const res = await api.post(`/cart/addToCart`, { cartId, productId });
+
+      if (res.data.success) {
+        showSuccess(res.data.message);
+        dispatch(fetchCartItemsAPI());
+      } else {
+        showError(res.data.message);
+      }
+
+      return true;
+    } catch (err) {
+      showError(err, "Failed to add item to cart");
+      return rejectWithValue(err);
+    }
+  }
+);
+
+export const fetchCartItemsAPI = createAsyncThunk(
+  "cart/fetchCartItems",
+  async (_, { dispatch, rejectWithValue }) => {
+    try {
+      const cartId = getActiveCartId();
+
+      const res = await api.get(`/cart/getCartProducts/${cartId}`);
+
+      if (res.data.success) {
+        dispatch(getAllCartItems(res.data.data || []));
+      } else {
+        showError(res.data.message, "Failed to fetch cart items");
+      }
+
+      return true;
+    } catch (error) {
+      showError(error, "Failed to fetch cart items");
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
+export const incrementQuantity = createAsyncThunk(
+  "cart/incrementQuantity",
+  async (productId, { dispatch }) => {
+    try {
+      const cartId = getActiveCartId();
+
+      const res = await api.put(
+        `/cart/incrementQuantity/${cartId}/${productId}`
+      );
+
+      if (res.data.success) {
+        dispatch(fetchCartItemsAPI());
+        showSuccess(res.data.message);
+      } else {
+        showError(res.data.message);
+      }
+
+      return true;
+    } catch (error) {
+      showError(error, "Failed to increase quantity");
+      return false;
+    }
+  }
+);
+
+export const decrementQuantity = createAsyncThunk(
+  "cart/decrementQuantity",
+  async (productId, { dispatch }) => {
+    try {
+      const cartId = getActiveCartId();
+
+      const res = await api.put(
+        `/cart/decrementQuantity/${cartId}/${productId}`
+      );
+
+      if (res.data.success) {
+        dispatch(fetchCartItemsAPI());
+        showSuccess(res.data.message);
+      } else {
+        showError(res.data.message);
+      }
+
+      return true;
+    } catch (error) {
+      showError(error, "Failed to decrease quantity");
+      return false;
+    }
+  }
+);
+
+export const deleteCartProduct = createAsyncThunk(
+  "cart/deleteCartProduct",
+  async (productId, { dispatch }) => {
+    try {
+      const cartId = getActiveCartId();
+
+      const res = await api.delete(
+        `/cart/deteleCartProduct/${cartId}/${productId}`
+      );
+
+      if (res.data.success) {
+        dispatch(fetchCartItemsAPI());
+        showSuccess(res.data.message);
+      } else {
+        showError(res.data.message);
+      }
+
+      return true;
+    } catch (error) {
+      showError(error, "Failed to delete cart product");
+      return false;
+    }
+  }
+);
+
+const cartSlice = createSlice({
+  name: "cart",
+  initialState: {
+    cartItems: [],
+    isDrawerOpen: false,
+  },
+  reducers: {
+    setDrawerOpen: (state, action) => {
+      state.isDrawerOpen = action.payload;
+    },
+    clearCartItems: (state) => {
+      state.cartItems = [];
+    },
+    getAllCartItems: (state, action) => {
+      state.cartItems = action.payload;
+    },
+  },
+});
+
+export const { setDrawerOpen, clearCartItems, getAllCartItems } =
+  cartSlice.actions;
+
+export default cartSlice.reducer;
